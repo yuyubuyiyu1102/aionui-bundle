@@ -1,0 +1,100 @@
+name: Test
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '*.md'
+      - '.gitignore'
+      - 'assets/**'
+  pull_request:
+    paths-ignore:
+      - '*.md'
+      - '.gitignore'
+  workflow_dispatch:
+
+jobs:
+  # ═══════════════════════ L1+L2 快速检查 ═══════════════════════
+  quick:
+    name: L1+L2 Quick Check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install NSIS
+        run: |
+          choco install nsis -y --no-progress
+          echo "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: L1 — Syntax Check
+        run: |
+          makensis -INPUTCHARSET UTF8 installer.nsi
+        shell: pwsh
+
+      - name: Download OfficeCLI
+        run: |
+          mkdir assets -Force
+          Invoke-WebRequest -Uri "https://github.com/iOfficeAI/OfficeCLI/releases/latest/download/officecli-win-x64.exe" -OutFile "assets\officecli-win-x64.exe" -UseBasicParsing
+        shell: pwsh
+
+      - name: L2 — OfficeCLI Functional
+        run: |
+          powershell -ExecutionPolicy Bypass -File test/test-officecli.ps1
+        shell: pwsh
+
+  # ═══════════════════════ L3-L5 全量集成 ═══════════════════════
+  integration:
+    name: L3-L5 Full Integration
+    runs-on: windows-latest
+    needs: quick
+    if: |
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install NSIS
+        run: |
+          choco install nsis -y --no-progress
+          echo "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Cache AionUI installer
+        id: cache-aionui
+        uses: actions/cache@v4
+        with:
+          path: assets/AionUi-*-win-x64.exe
+          key: aionui-${{ hashFiles('installer.nsi') }}
+          restore-keys: aionui-
+
+      - name: Download AionUI
+        if: steps.cache-aionui.outputs.cache-hit != 'true'
+        run: |
+          mkdir assets -Force
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/iOfficeAI/AionUi/releases/latest" -Headers @{"User-Agent"="CI"}
+          $asset = $release.assets | Where-Object { $_.name -match 'win-x64\.exe$' } | Select-Object -First 1
+          Write-Host "Downloading: $($asset.name) ($([math]::Round($asset.size/1MB,1)) MB)"
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "assets\$($asset.name)" -UseBasicParsing
+        shell: pwsh
+
+      - name: Download OfficeCLI
+        run: |
+          mkdir assets -Force
+          Invoke-WebRequest -Uri "https://github.com/iOfficeAI/OfficeCLI/releases/latest/download/officecli-win-x64.exe" -OutFile "assets\officecli-win-x64.exe" -UseBasicParsing
+        shell: pwsh
+
+      - name: Build bundle
+        run: |
+          makensis -INPUTCHARSET UTF8 installer.nsi
+        shell: pwsh
+
+      - name: Run integration test
+        run: |
+          powershell -ExecutionPolicy Bypass -File test/test-integration.ps1 -SkipCompile
+        shell: pwsh
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test/test-results.txt
