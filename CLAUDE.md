@@ -1,6 +1,7 @@
 # AionUI + OfficeCLI 联合安装包
 
 NSIS 打包的 Windows 安装器，内含 AionUI + OfficeCLI。
+全局行为规则见 `~/.claude/CLAUDE.md`（两阶段模式、中文解释、caveman 风格均适用）。
 
 ## 命令
 
@@ -10,6 +11,17 @@ NSIS 打包的 Windows 安装器，内含 AionUI + OfficeCLI。
 - 产物: `output\AionUi-<version>-bundle-win-x64.exe`
 - 静默安装测试: `output\AionUi-<version>-bundle-win-x64.exe /S /D=C:\test\AionUi`
 - 卸载: `%LOCALAPPDATA%\AionUi\Uninstall AionUi.exe /S`
+
+## 测试
+
+| 命令 | 范围 | 耗时 |
+| ---- | ---- | ---- |
+| `powershell -File test/syntax-check.ps1` | L1 编译 + 语法检查 | ~1min |
+| `powershell -File test/smoke-test.ps1` | 装→验→卸 快速冒烟 | ~5min |
+| `powershell -File test/run-test.ps1` | 完整安装流程 | ~5min |
+| `powershell -File test/run-all.ps1` | L1-L5 全量（编译→安装→功能→集成→清理） | ~10-12min |
+
+测试方案详解：[test/TEST-DESIGN.md](test/TEST-DESIGN.md)
 
 ## 代码风格
 
@@ -23,7 +35,7 @@ NSIS 打包的 Windows 安装器，内含 AionUI + OfficeCLI。
 - AionUI 用官方 exe 的 `/S` 静默安装，不自己重新打包
 - OfficeCLI 释放到 `%LOCALAPPDATA%\OfficeCli\officecli.exe`（AionCore 发现路径）
 - AionUI 自带 auto-update，安装包版本号只做初始种子，不追每次上游发版
-- 版本号在 `installer.nsi` 顶部 `!define` 宏里改
+- 版本号在 `installer.nsi` 顶部 `!define` 宏里改（`AIONUI_VERSION` / `OFFICECLI_VERSION`）
 
 ## 坑
 

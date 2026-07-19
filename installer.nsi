@@ -116,8 +116,11 @@ Section "Uninstall"
   Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
   RMDir /r "$SMPROGRAMS\${PRODUCT_NAME}"
 
-  ; Uninstall AionUI last (may remove $INSTDIR including our uninstaller)
-  ; Must NOT use _?= here — let it run async from $TEMP to avoid self-deletion crash
+  ; Delegate AionUI cleanup to its own uninstaller.
+  ; NO _?= — that would make it run in-place, which conflicts with our
+  ; Uninstall-bundle.exe residing in $INSTDIR. Without _?=, NSIS copies
+  ; the uninstaller to %TEMP% and runs it from there asynchronously,
+  ; which deletes everything after we exit.
   ${If} ${FileExists} "$INSTDIR\Uninstall ${PRODUCT_NAME}.exe"
     ExecWait '"$INSTDIR\Uninstall ${PRODUCT_NAME}.exe" /S' $0
   ${EndIf}
