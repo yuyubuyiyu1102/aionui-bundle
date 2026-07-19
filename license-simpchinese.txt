@@ -1,0 +1,13 @@
+﻿AionUI + OfficeCLI 联合安装包 许可协议
+
+本安装包包含以下组件：
+
+  1. AionUI (https://github.com/iOfficeAI/AionUi) — Apache-2.0 许可
+  2. OfficeCLI (https://github.com/iOfficeAI/OfficeCLI) — Apache-2.0 许可
+
+本联合安装包本身为社区制作，非 iOfficeAI 官方发布。
+组件版权归各自作者所有。
+
+使用本安装包即表示您同意各组件对应的开源许可条款。
+如需查看完整 Apache-2.0 许可文本，请访问：
+  https://www.apache.org/licenses/LICENSE-2.0

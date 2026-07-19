@@ -27,9 +27,8 @@ RequestExecutionLevel user
 !insertmacro MUI_PAGE_WELCOME
 
 ;--------------------------------
-; License
-;--------------------------------
-!insertmacro MUI_PAGE_LICENSE "assets\license.txt"
+; License (file at repo root — tracked in git)
+!insertmacro MUI_PAGE_LICENSE "license-simpchinese.txt"
 
 ;--------------------------------
 ; Directory

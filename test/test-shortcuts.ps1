@@ -1,13 +1,13 @@
 # test-shortcuts.ps1
-# AionUI + OfficeCLI 快捷方式和文件结构专项验证
-# 安装完成后运行，验证快捷方式有效性和文件完整性
+# AionUI + OfficeCLI shortcut and file structure verification
+# Run after install to verify shortcut validity and file integrity
 #
-# 用法:
+# Usage:
 #   .\test-shortcuts.ps1
 #   .\test-shortcuts.ps1 -testDir "D:\MyPath\AionUi"
 #
-# 参数:
-#   -testDir     AionUI 安装目录 (默认: C:\test\AionUi-Bundle-Test)
+# Parameters:
+#   -testDir     AionUI install dir (default: C:\test\AionUi-Bundle-Test)
 
 param(
     [string]$testDir = 'C:\test\AionUi-Bundle-Test'
@@ -16,14 +16,14 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# ── State ────────────────────────────────────────────────────
+# ?? State ????????????????????????????????????????????????????
 
 $PassCount = 0
 $FailCount = 0
 $WarnCount = 0
 $Tests = [System.Collections.ArrayList]::new()
 
-# ── Helpers ──────────────────────────────────────────────────
+# ?? Helpers ??????????????????????????????????????????????????
 
 function Write-Step {
     param([string]$Title)
@@ -53,11 +53,11 @@ function Write-Warn {
     $null = $script:Tests.Add(@{ Name = $Msg; Result = 'WARN' })
 }
 
-# ── COM shortcut parser ──────────────────────────────────────
+# ?? COM shortcut parser ??????????????????????????????????????
 
 <#
 .SYNOPSIS
-用 WScript.Shell COM 对象解析 .lnk 文件，返回 TargetPath / Arguments / WorkingDirectory 等属性。
+Use WScript.Shell COM object to parse .lnk files, returning TargetPath / Arguments / WorkingDirectory etc.
 #>
 function Get-ShortcutInfo {
     param([string]$Path)
@@ -78,12 +78,12 @@ function Get-ShortcutInfo {
         [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($wsh) | Out-Null
         return $result
     } catch {
-        Write-Host "  WARNING: COM 解析失败: $Path — $_" -ForegroundColor Yellow
+        Write-Host "  WARNING: COM parse failed: $Path ? $_" -ForegroundColor Yellow
         return $null
     }
 }
 
-# ── Path constants ───────────────────────────────────────────
+# ?? Path constants ???????????????????????????????????????????
 
 $DesktopPath    = [Environment]::GetFolderPath('Desktop')
 $DesktopLnk     = Join-Path $DesktopPath 'AionUi.lnk'
@@ -95,119 +95,119 @@ $AionUiExe      = Join-Path $testDir 'AionUi.exe'
 $AionUninstaller = Join-Path $testDir 'Uninstall AionUi.exe'
 $BundleUninstaller = Join-Path $testDir 'Uninstall-bundle.exe'
 
-# ════════════════════════════════════════════════════════════════
-# 1. 桌面快捷方式检查
-# ════════════════════════════════════════════════════════════════
+# ????????????????????????????????????????????????????????????????
+# 1. Desktop shortcut check
+# ????????????????????????????????????????????????????????????????
 
-Write-Step '1. 桌面快捷方式 (Desktop Shortcut)'
+Write-Step '1. Desktop Shortcut'
 
 $desktopInfo = Get-ShortcutInfo $DesktopLnk
 
 if (-not $desktopInfo) {
-    Write-Fail "桌面快捷方式不存在或无法解析: $DesktopLnk"
+    Write-Fail "Desktop shortcut missing or cannot parse: $DesktopLnk"
 } else {
-    # 1a. TargetPath 指向 AionUi.exe
+    # 1a. TargetPath points to AionUi.exe
     $targetNormalized = if ($desktopInfo.TargetPath) { [System.IO.Path]::GetFullPath($desktopInfo.TargetPath) } else { '' }
     $expectedNormalized = [System.IO.Path]::GetFullPath($AionUiExe)
 
     if ($targetNormalized -eq $expectedNormalized) {
-        Write-Pass '桌面 .lnk TargetPath 指向正确: AionUi.exe'
+        Write-Pass 'Desktop .lnk TargetPath correct: AionUi.exe'
     } else {
-        Write-Fail "桌面 .lnk TargetPath 不匹配:`n        期望: $expectedNormalized`n        实际: $targetNormalized"
+        Write-Fail "Desktop .lnk TargetPath mismatch:`n        expected: $expectedNormalized`n        actual: $targetNormalized"
     }
 
-    # 1b. TargetPath 指向的文件实际存在
+    # 1b. TargetPath file actually exists
     if ($desktopInfo.TargetPath -and (Test-Path $desktopInfo.TargetPath)) {
-        Write-Pass '桌面 .lnk 指向的文件实际存在'
+        Write-Pass 'Desktop .lnk target file exists'
     } else {
-        Write-Fail '桌面 .lnk 指向的文件不存在'
+        Write-Fail 'Desktop .lnk target file does not exist'
     }
 
-    # 1c. WorkingDirectory 合理 (存在 或 与安装目录一致)
+    # 1c. WorkingDirectory is reasonable (exists or matches install dir)
     $wd = $desktopInfo.WorkingDirectory
     if ($wd) {
         $wdNormalized = [System.IO.Path]::GetFullPath($wd)
         if ($wdNormalized -eq $expectedNormalized) {
-            Write-Pass '桌面 .lnk WorkingDirectory 指向安装目录'
+            Write-Pass 'Desktop .lnk WorkingDirectory points to install dir'
         } elseif (Test-Path $wdNormalized) {
-            Write-Pass '桌面 .lnk WorkingDirectory 指向有效目录'
+            Write-Pass 'Desktop .lnk WorkingDirectory points to valid dir'
         } else {
-            Write-Warn "桌面 .lnk WorkingDirectory 可能无效: $wd"
+            Write-Warn "Desktop .lnk WorkingDirectory may be invalid: $wd"
         }
     } else {
-        Write-Warn '桌面 .lnk WorkingDirectory 为空 (通常无害，Windows 会用 exe 所在目录)'
+        Write-Warn 'Desktop .lnk WorkingDirectory empty (usually harmless, Windows uses exe dir)'
     }
 }
 
-# ════════════════════════════════════════════════════════════════
-# 2. 开始菜单快捷方式检查
-# ════════════════════════════════════════════════════════════════
+# ????????????????????????????????????????????????????????????????
+# 2. Start Menu shortcut check
+# ????????????????????????????????????????????????????????????????
 
-Write-Step '2. 开始菜单快捷方式 (Start Menu Shortcuts)'
+Write-Step '2. Start Menu Shortcuts'
 
-# 2a. 开始菜单目录存在
+# 2a. Start Menu dir exists
 if (Test-Path $StartMenuDir) {
-    Write-Pass '开始菜单目录存在'
+    Write-Pass 'Start Menu dir exists'
 } else {
-    Write-Fail "开始菜单目录不存在: $StartMenuDir"
+    Write-Fail "Start Menu dir not found: $StartMenuDir"
 }
 
-# 2b. AionUi.lnk 解析
+# 2b. AionUi.lnk parse
 $startInfo = Get-ShortcutInfo $StartMenuLnk
 if (-not $startInfo) {
-    Write-Fail "开始菜单 AionUi.lnk 不存在或无法解析: $StartMenuLnk"
+    Write-Fail "Start Menu AionUi.lnk missing or cannot parse: $StartMenuLnk"
 } else {
     $startTargetNormalized = if ($startInfo.TargetPath) { [System.IO.Path]::GetFullPath($startInfo.TargetPath) } else { '' }
 
     if ($startTargetNormalized -eq $expectedNormalized) {
-        Write-Pass '开始菜单 .lnk TargetPath 指向正确: AionUi.exe'
+        Write-Pass 'Start Menu .lnk TargetPath correct: AionUi.exe'
     } else {
-        Write-Fail "开始菜单 .lnk TargetPath 不匹配:`n        期望: $expectedNormalized`n        实际: $startTargetNormalized"
+        Write-Fail "Start Menu .lnk TargetPath mismatch:`n        expected: $expectedNormalized`n        actual: $startTargetNormalized"
     }
 
     if ($startInfo.TargetPath -and (Test-Path $startInfo.TargetPath)) {
-        Write-Pass '开始菜单 .lnk 指向的文件实际存在'
+        Write-Pass 'Start Menu .lnk target file exists'
     } else {
-        Write-Fail '开始菜单 .lnk 指向的文件不存在'
+        Write-Fail 'Start Menu .lnk target file does not exist'
     }
 }
 
-# 2c. 卸载快捷方式
+# 2c. Uninstall shortcut
 $uninstInfo = Get-ShortcutInfo $UninstallLnk
 if (-not $uninstInfo) {
-    Write-Fail "开始菜单 Uninstall.lnk 不存在或无法解析: $UninstallLnk"
+    Write-Fail "Start Menu Uninstall.lnk missing or cannot parse: $UninstallLnk"
 } else {
-    # 验证指向 Uninstall-bundle.exe
+    # Verify points to Uninstall-bundle.exe
     $uninstTargetNormalized = if ($uninstInfo.TargetPath) { [System.IO.Path]::GetFullPath($uninstInfo.TargetPath) } else { '' }
     $bundleUninstNormalized = [System.IO.Path]::GetFullPath($BundleUninstaller)
 
     if ($uninstTargetNormalized -eq $bundleUninstNormalized) {
-        Write-Pass 'Uninstall.lnk TargetPath 指向 Uninstall-bundle.exe'
+        Write-Pass 'Uninstall.lnk TargetPath points to Uninstall-bundle.exe'
     } else {
-        Write-Fail "Uninstall.lnk TargetPath 不匹配:`n        期望: $bundleUninstNormalized`n        实际: $uninstTargetNormalized"
+        Write-Fail "Uninstall.lnk TargetPath mismatch:`n        expected: $bundleUninstNormalized`n        actual: $uninstTargetNormalized"
     }
 
-    # 验证 Uninstall-bundle.exe 存在且 > 50KB
+    # Verify Uninstall-bundle.exe exists and > 50KB
     if (Test-Path $BundleUninstaller) {
         $size = (Get-Item $BundleUninstaller).Length
         if ($size -gt 50KB) {
-            Write-Pass "Uninstall-bundle.exe 存在，大小: $([math]::Round($size/1KB, 1)) KB"
+            Write-Pass "Uninstall-bundle.exe exists, size: $([math]::Round($size/1KB, 1)) KB"
         } else {
-            Write-Fail "Uninstall-bundle.exe 大小异常: $([math]::Round($size/1KB, 1)) KB (期望 > 50 KB)"
+            Write-Fail "Uninstall-bundle.exe size abnormal: $([math]::Round($size/1KB, 1)) KB (expected > 50 KB)"
         }
     } else {
-        Write-Fail "Uninstall-bundle.exe 不存在: $BundleUninstaller"
+        Write-Fail "Uninstall-bundle.exe not found: $BundleUninstaller"
     }
 }
 
-# ════════════════════════════════════════════════════════════════
-# 3. OfficeCLI 文件完整性
-# ════════════════════════════════════════════════════════════════
+# ????????????????????????????????????????????????????????????????
+# 3. OfficeCLI file integrity
+# ????????????????????????????????????????????????????????????????
 
-Write-Step '3. OfficeCLI 文件完整性'
+Write-Step '3. OfficeCLI File Integrity'
 
-$ExpectedOfficeCliSize = 33259432  # 官方 officecli-win-x64.exe 的精确大小
-$OfficeCliTolerance   = 0.05       # ±5%
+$ExpectedOfficeCliSize = 33259432  # Exact size of official officecli-win-x64.exe
+$OfficeCliTolerance   = 0.05       # +/-5%
 
 if (Test-Path $OfficeCliExe) {
     $actualSize = (Get-Item $OfficeCliExe).Length
@@ -215,41 +215,41 @@ if (Test-Path $OfficeCliExe) {
     $pct  = [math]::Round(($diff / $ExpectedOfficeCliSize) * 100, 2)
 
     if ($pct -le ($OfficeCliTolerance * 100)) {
-        Write-Pass "officecli.exe 存在，大小: $([math]::Round($actualSize/1MB, 1)) MB (偏差 $pct%)"
+        Write-Pass "officecli.exe exists, size: $([math]::Round($actualSize/1MB, 1)) MB (deviation $pct%)"
     } else {
-        Write-Fail "officecli.exe 大小偏差过大: 期望 ~$([math]::Round($ExpectedOfficeCliSize/1MB, 1)) MB, 实际 $([math]::Round($actualSize/1MB, 1)) MB (偏差 $pct%)"
+        Write-Fail "officecli.exe size deviation too large: expected ~$([math]::Round($ExpectedOfficeCliSize/1MB, 1)) MB, actual $([math]::Round($actualSize/1MB, 1)) MB (deviation $pct%)"
     }
 } else {
-    Write-Fail "officecli.exe 不存在: $OfficeCliExe"
+    Write-Fail "officecli.exe not found: $OfficeCliExe"
 }
 
-# ════════════════════════════════════════════════════════════════
-# 4. AionUI 安装目录结构
-# ════════════════════════════════════════════════════════════════
+# ????????????????????????????????????????????????????????????????
+# 4. AionUI install dir structure
+# ????????????????????????????????????????????????????????????????
 
-Write-Step '4. AionUI 安装目录结构'
+Write-Step '4. AionUI Install Dir Structure'
 
-# 4a. AionUi.exe 存在且 > 150MB
+# 4a. AionUi.exe exists and > 150MB
 if (Test-Path $AionUiExe) {
     $size = (Get-Item $AionUiExe).Length
     if ($size -gt 150MB) {
-        Write-Pass "AionUi.exe 存在，大小: $([math]::Round($size/1MB, 1)) MB (> 150 MB)"
+        Write-Pass "AionUi.exe exists, size: $([math]::Round($size/1MB, 1)) MB (> 150 MB)"
     } else {
-        Write-Fail "AionUi.exe 大小异常: $([math]::Round($size/1MB, 1)) MB (期望 > 150 MB)"
+        Write-Fail "AionUi.exe size abnormal: $([math]::Round($size/1MB, 1)) MB (expected > 150 MB)"
     }
 } else {
-    Write-Fail "AionUi.exe 不存在: $AionUiExe"
+    Write-Fail "AionUi.exe not found: $AionUiExe"
 }
 
-# 4b. 官方卸载器 "Uninstall AionUi.exe"
+# 4b. Official uninstaller "Uninstall AionUi.exe"
 if (Test-Path $AionUninstaller) {
     $size = (Get-Item $AionUninstaller).Length
-    Write-Pass "Uninstall AionUi.exe 存在，大小: $([math]::Round($size/1KB, 1)) KB"
+    Write-Pass "Uninstall AionUi.exe exists, size: $([math]::Round($size/1KB, 1)) KB"
 } else {
-    Write-Warn "Uninstall AionUi.exe 不存在: $AionUninstaller"
+    Write-Warn "Uninstall AionUi.exe not found: $AionUninstaller"
 }
 
-# 4c. 关键 Electron 文件
+# 4c. Key Electron files
 $ElectronFiles = @(
     @{Path = 'resources\app.asar';            Desc = 'app.asar (in resources/)' },
     @{Path = 'ffmpeg.dll';                    Desc = 'ffmpeg.dll' },
@@ -259,59 +259,59 @@ $ElectronFiles = @(
 foreach ($ef in $ElectronFiles) {
     $full = Join-Path $testDir $ef.Path
     if (Test-Path $full) {
-        Write-Pass "关键文件存在: $($ef.Desc)"
+        Write-Pass "Key file exists: $($ef.Desc)"
     } else {
-        Write-Fail "关键文件缺失: $($ef.Desc) (期望: $full)"
+        Write-Fail "Key file missing: $($ef.Desc) (expected: $full)"
     }
 }
 
-# 4d. resources\app.asar.unpacked 目录
+# 4d. resources\app.asar.unpacked dir
 $asarUnpacked = Join-Path $testDir 'resources\app.asar.unpacked'
 if (Test-Path $asarUnpacked) {
     $subCount = @(Get-ChildItem $asarUnpacked -ErrorAction SilentlyContinue).Count
-    Write-Pass "resources\app.asar.unpacked 目录存在 ($subCount 个子项)"
+    Write-Pass "resources\app.asar.unpacked dir exists ($subCount items)"
 } else {
-    Write-Fail "resources\app.asar.unpacked 目录不存在: $asarUnpacked"
+    Write-Fail "resources\app.asar.unpacked dir not found: $asarUnpacked"
 }
 
-# 4e. resources\bundled-aioncore 目录 (Electron extraResources)
+# 4e. resources\bundled-aioncore dir (Electron extraResources)
 $bundledCore = Join-Path $testDir 'resources\bundled-aioncore'
 if (Test-Path $bundledCore) {
     $subCount = @(Get-ChildItem $bundledCore -ErrorAction SilentlyContinue).Count
-    Write-Pass "bundled-aioncore 目录存在 ($subCount 个子项)"
+    Write-Pass "bundled-aioncore dir exists ($subCount items)"
 } else {
-    Write-Fail "bundled-aioncore 目录不存在: $bundledCore"
+    Write-Fail "bundled-aioncore dir not found: $bundledCore"
 }
 
-# ════════════════════════════════════════════════════════════════
-# 5. AionUI 可执行性测试
-# ════════════════════════════════════════════════════════════════
+# ????????????????????????????????????????????????????????????????
+# 5. AionUI executability test
+# ????????????????????????????????????????????????????????????????
 
-Write-Step '5. AionUI 可执行性测试'
+Write-Step '5. AionUI Executability Test'
 
 if (-not (Test-Path $AionUiExe)) {
-    Write-Fail "跳过可执行性测试 — AionUi.exe 不存在"
+    Write-Fail "Skipping executability test ? AionUi.exe not found"
 } else {
     try {
-        # 尝试启动 AionUI (非阻塞)
+        # Attempt to launch AionUI (non-blocking)
         $proc = Start-Process -FilePath $AionUiExe `
             -ArgumentList '--version' `
             -NoNewWindow `
             -PassThru `
             -ErrorAction Stop
 
-        # 等待最多 15 秒，检查进程是否存活
+        # Wait up to 15s, check if process is alive
         $timeout = 15
         $alive = $false
         for ($i = 0; $i -lt $timeout; $i++) {
             Start-Sleep -Seconds 1
             if ($proc.HasExited) {
                 $exitCode = $proc.ExitCode
-                Write-Host "  AionUI --version 退出，exit code: $exitCode" -ForegroundColor Gray
+                Write-Host "  AionUI --version exited, exit code: $exitCode" -ForegroundColor Gray
                 if ($exitCode -eq 0) {
-                    Write-Pass 'AionUI --version 正常退出 (exit code 0)'
+                    Write-Pass 'AionUI --version exited normally (exit code 0)'
                 } else {
-                    Write-Warn "AionUI --version 退出码非零: $exitCode (可能是正常的 GUI 应用行为)"
+                    Write-Warn "AionUI --version non-zero exit: $exitCode (may be normal GUI app behavior)"
                 }
                 $alive = $false
                 break
@@ -319,25 +319,25 @@ if (-not (Test-Path $AionUiExe)) {
         }
 
         if (-not $proc.HasExited) {
-            # 进程在运行中 → 测试通过，然后杀掉
-            Write-Pass 'AionUI 进程成功启动并在运行中'
-            Write-Host '  杀掉测试进程...' -ForegroundColor Gray
+            # Process running ? test passed, kill it
+            Write-Pass 'AionUI process started successfully and running'
+            Write-Host '  Killing test process...' -ForegroundColor Gray
             $proc.Kill()
             $proc.WaitForExit(5000)
-            Write-Pass 'AionUI 测试进程已终止'
+            Write-Pass 'AionUI test process terminated'
         }
     } catch {
-        # 捕获 DLL 缺失、路径错误等启动失败
+        # Catch DLL missing, path error, etc.
         $errMsg = $_.Exception.Message
-        Write-Fail "AionUI 启动失败: $errMsg"
+        Write-Fail "AionUI launch failed: $errMsg"
     }
 }
 
-# ════════════════════════════════════════════════════════════════
-# 汇总
-# ════════════════════════════════════════════════════════════════
+# ????????????????????????????????????????????????????????????????
+# Summary
+# ????????????????????????????????????????????????????????????????
 
-Write-Step '测试汇总 (Shortcuts & Integrity)'
+Write-Step 'Test Summary (Shortcuts & Integrity)'
 
 $total = $PassCount + $FailCount + $WarnCount
 
@@ -349,7 +349,7 @@ if ($WarnCount -gt 0) {
     Write-Host "  WARN: $WarnCount / $total" -ForegroundColor Yellow
 }
 
-Write-Host "`n  详细结果:" -ForegroundColor Cyan
+Write-Host "`n  Detailed results:" -ForegroundColor Cyan
 foreach ($t in $Tests) {
     $color = switch ($t.Result) {
         'PASS' { 'Green' }
@@ -359,7 +359,7 @@ foreach ($t in $Tests) {
     Write-Host "  [$($t.Result)] $($t.Name)" -ForegroundColor $color
 }
 
-# 退出码: FAIL > 0 则非零
+# Exit code: non-zero if any FAIL
 if ($FailCount -gt 0) {
     Write-Host "`nSHORTCUT TEST: FAILED ($FailCount failures)" -ForegroundColor Red
     exit 1

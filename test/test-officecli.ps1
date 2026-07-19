@@ -5,8 +5,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Binary = Join-Path $ScriptDir "..\assets\officecli-win-x64.exe" | Resolve-Path
-$Binary = $Binary.Path
+$Binary = Join-Path $ScriptDir "..\assets\officecli-win-x64.exe"
+$Binary = [System.IO.Path]::GetFullPath($Binary)
 
 $PassCount = 0
 $FailCount = 0
@@ -22,7 +22,7 @@ function Write-Result {
         "FAIL" {
             Write-Host "  [FAIL] $Name" -ForegroundColor Red
             if ($Detail) {
-                Write-Host "         详情: $Detail" -ForegroundColor Red
+                Write-Host "          Detail: $Detail" -ForegroundColor Red
             }
             $script:FailCount++
         }
@@ -33,8 +33,8 @@ function Write-Result {
     $script:TotalCount++
 }
 
-Write-Host "`n========== OfficeCLI 功能验证测试 ==========" -ForegroundColor Cyan
-Write-Host "二进制路径: $Binary`n" -ForegroundColor Cyan
+Write-Host "`n========== OfficeCLI Functional Test ==========" -ForegroundColor Cyan
+Write-Host "Binary: $Binary`n" -ForegroundColor Cyan
 
 # ============================================================
 # Test 1: 检查二进制存在
@@ -44,15 +44,15 @@ Write-Host "--- Test: BinaryExists ---" -ForegroundColor White
 try {
     if (Test-Path $Binary) {
         $SizeMB = [math]::Round((Get-Item $Binary).Length / 1MB, 1)
-        Write-Host "  文件大小: $SizeMB MB"
+        Write-Host "  Size: $SizeMB MB"
 
         if ($SizeMB -gt 30) {
             Write-Result "PASS" "BinaryExists" "size=${SizeMB}MB > 30MB"
         } else {
-            Write-Result "FAIL" "BinaryExists" "size=${SizeMB}MB, 预期 > 30MB"
+            Write-Result "FAIL" "BinaryExists" "size=${SizeMB}MB, expected > 30MB"
         }
     } else {
-        Write-Result "FAIL" "BinaryExists" "文件不存在"
+        Write-Result "FAIL" "BinaryExists" "file not found"
     }
 } catch {
     Write-Result "FAIL" "BinaryExists" $_.Exception.Message
@@ -73,7 +73,7 @@ try {
     $stderr = Get-Content "$env:TEMP\officecli-stderr.txt" -Raw -ErrorAction SilentlyContinue
     $exitCode = $proc.ExitCode
 
-    Write-Host "  退出码: $exitCode"
+    Write-Host "  Exit code: $exitCode"
     Write-Host "  stdout: $($stdout -replace '\s+', ' ')"
 
     $hasDigit = ($stdout + $stderr) -match '\d'
@@ -107,8 +107,8 @@ try {
     $stderr = Get-Content "$env:TEMP\officecli-stderr.txt" -Raw -ErrorAction SilentlyContinue
     $exitCode = $proc.ExitCode
 
-    Write-Host "  退出码: $exitCode"
-    Write-Host "  stdout 长度: $($stdout.Length)"
+    Write-Host "  Exit code: $exitCode"
+    Write-Host "  stdout length: $($stdout.Length)"
 
     $combined = $stdout + $stderr
     $hasHelp = $combined -match "(?i)(usage|officecli|command|help)"
@@ -140,7 +140,7 @@ try {
     $stderr = Get-Content "$env:TEMP\officecli-stderr.txt" -Raw -ErrorAction SilentlyContinue
     $exitCode = $proc.ExitCode
 
-    Write-Host "  退出码: $exitCode"
+    Write-Host "  Exit code: $exitCode"
     Write-Host "  stdout: $($stdout -replace '\s+', ' ')"
 
     # 0xC0000135 = DLL 缺失 (STATUS_DLL_NOT_FOUND)
@@ -170,10 +170,10 @@ try {
         Remove-Item -Recurse -Force $TempDir -ErrorAction SilentlyContinue
     }
     New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
-    Write-Host "  临时目录: $TempDir"
+    Write-Host "  Temp dir: $TempDir"
 
     Copy-Item $Binary $CopiedExe -Force
-    Write-Host "  已复制到: $CopiedExe"
+    Write-Host "  Copied to: $CopiedExe"
 
     $proc = Start-Process -FilePath $CopiedExe -ArgumentList "--version" `
         -NoNewWindow -Wait -PassThru `
@@ -184,7 +184,7 @@ try {
     $stderr = Get-Content "$env:TEMP\officecli-stderr.txt" -Raw -ErrorAction SilentlyContinue
     $exitCode = $proc.ExitCode
 
-    Write-Host "  退出码: $exitCode"
+    Write-Host "  Exit code: $exitCode"
     Write-Host "  stdout: $($stdout -replace '\s+', ' ')"
 
     $hasDigit = ($stdout + $stderr) -match '\d'
@@ -200,20 +200,20 @@ try {
     # 清理
     if (Test-Path $TempDir) {
         Remove-Item -Recurse -Force $TempDir -ErrorAction SilentlyContinue
-        Write-Host "  已清理临时目录"
+        Write-Host "  Temp dir cleaned"
     }
 }
 
 # ============================================================
 # 结果汇总
 # ============================================================
-Write-Host "`n========== 测试结果汇总 ==========" -ForegroundColor Cyan
-Write-Host "  总计: $TotalCount  通过: $PassCount  失败: $FailCount" -ForegroundColor White
+Write-Host "`n========== Results ==========" -ForegroundColor Cyan
+Write-Host "  Total: $TotalCount  Pass: $PassCount  Fail: $FailCount" -ForegroundColor White
 
 if ($FailCount -eq 0) {
-    Write-Host "  全部通过!" -ForegroundColor Green
+    Write-Host "  ALL TESTS PASSED" -ForegroundColor Green
     exit 0
 } else {
-    Write-Host "  存在 $FailCount 个失败!" -ForegroundColor Red
+    Write-Host "  $FailCount TEST(S) FAILED" -ForegroundColor Red
     exit 1
 }
