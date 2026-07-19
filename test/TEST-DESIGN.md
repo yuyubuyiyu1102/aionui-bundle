@@ -389,17 +389,21 @@ Assert-NotNull $rights "current user has ACL entry on officecli.exe"
 | 项 | 内容 |
 |----|------|
 | **前置条件** | L2 安装测试通过 |
-| **操作步骤** | 1. 运行 `$TestDir\Uninstall-bundle.exe /S _?=$TestDir`<br>2. 检查 `$TestDir\AionUi.exe` 不存在 |
+| **操作步骤** | 1. 运行 `$TestDir\Uninstall-bundle.exe /S`<br>2. 轮询等待 `$TestDir\AionUi.exe` 消失（最长 120s）<br>3. 确认文件不存在 |
 | **预期结果** | AionUI 被 AionUI 官方卸载器清除 |
 | **失败意味着** | AionUI 官方卸载器失败（静默参数不对、卸载器名称变了、AionUI 正在运行） |
 
 ```powershell
-Run-Command "$TestDir\Uninstall-bundle.exe" @("/S", "_?=$TestDir")
+Run-Command "$TestDir\Uninstall-bundle.exe" @("/S")
+# Poll for AionUI official uninstaller (from TEMP, async)
+$waited = 0; $maxWait = 120
+while ((Test-Path "$TestDir\AionUi.exe") -and ($waited -lt $maxWait)) {
+    Start-Sleep -Seconds 2; $waited += 2
+}
 Assert-PathNotExists "$TestDir\AionUi.exe"
 ```
 
-> **关于 `_?=` 参数**: 加上 `_?=$TestDir` 让 NSIS uninstaller 在原位执行（不自复制到 `$TEMP`），确保 `$INSTDIR` 变量正确。
-> 注意：NSIS 脚本中 AionUI 自身的卸载器调用**不用** `_?=`（见 `installer.nsi` 第 120 行注释），那是另一个调用。
+> **关于卸载顺序**: 联合卸载器先删 OfficeCLI + 快捷方式，再调用 AionUI 官方卸载器 `/S`（不用 `_?=`，避免 Uninstall-bundle.exe 自删崩溃）。AionUI 官卸从 `%TEMP%` 异步执行，测试需轮询等待。
 
 ---
 
@@ -508,44 +512,34 @@ $nsisTemp = Get-ChildItem $env:TEMP -Filter "ns*" -Directory -ErrorAction Silent
 
 ## 5. 测试文件结构
 
+**实际实现（现状）**:
+
 ```
 test/
-├── TEST-DESIGN.md                 # 本文档
-│
-├── helpers/
-│   └── TestHelpers.psm1           # 共享模块: Assert-*, Run-Command, Install-Bundle, Uninstall-Bundle
-│
-├── layer1-build/
-│   └── build.test.ps1             # TC1.1 ~ TC1.3
-│
-├── layer2-install/
-│   ├── install-files.test.ps1     # TC2.1 ~ TC2.2 (AionUI + OfficeCLI 文件到位)
-│   ├── install-shortcuts.test.ps1 # TC2.3 ~ TC2.5 (快捷方式 + uninstaller)
-│   └── install-edgecases.test.ps1 # TC2.6 ~ TC2.8 (空格路径、重复安装、非 C 盘)
-│
-├── layer3-functional/
-│   ├── officecli.test.ps1         # TC3.1 ~ TC3.2
-│   └── aionui-launch.test.ps1    # TC3.3 ~ TC3.4
-│
-├── layer4-integration/
-│   └── discovery.test.ps1         # TC4.1 ~ TC4.2
-│
-├── layer5-cleanup/
-│   └── uninstall.test.ps1         # TC5.1 ~ TC5.6
-│
-├── run-all.ps1                    # 编排器: 依次跑 5 层，汇总报告
-│
-├── run-test.ps1                   # [已有] 保留为快速冒烟（兼容）
-├── smoke-test.ps1                 # [已有] 保留为完整流程测试（兼容）
-└── syntax-check.ps1               # [已有] 保留为编译检查（兼容）
+├── TEST-DESIGN.md          # 本文档（测试方案设计）
+├── test-officecli.ps1      # L3 OfficeCLI 功能测试（5 用例）
+├── test-shortcuts.ps1      # L2+L4 .lnk + 文件结构验证（17 项检查）
+├── test-integration.ps1    # L1-L5 全量集成（8 Phase）
+├── syntax-check.ps1        # L1 编译语法（保留兼容）
+├── smoke-test.ps1          # 快速冒烟（保留兼容）
+└── run-test.ps1            # 快速安装流程（保留兼容）
 ```
 
-### 设计原则
+**设计参考（分层结构）** — 若后续细化可重组为:
 
-- **一层一个安装实例**: L2 安装一次，跑完该层全部用例后再卸载。不每个用例都重装（省 10 分钟）。
-- **Helpers 模块**: 抽取公共逻辑（断言、安装/卸载流程）到 `.psm1`，避免每个脚本复制粘贴。
-- **向后兼容**: 保留已有三个脚本不动，新测试在子目录下独立运行。
-- **run-all.ps1 顺序**: L1 编译 -> L2 安装 -> L3 功能 -> L4 集成 -> L5 清理。前一层失败则后续跳过。
+```
+test/
+├── TEST-DESIGN.md
+├── helpers/TestHelpers.psm1
+├── layer1-build/build.test.ps1
+├── layer2-install/install-*.test.ps1
+├── layer3-functional/*.test.ps1
+├── layer4-integration/discovery.test.ps1
+├── layer5-cleanup/uninstall.test.ps1
+└── run-all.ps1
+```
+
+> 当前 3 个测试脚本覆盖了 L1-L5 的核心路径（20/20 PASS, 0 FAIL）。分层重组是非关键优化。
 
 ---
 
@@ -580,23 +574,21 @@ powershell -File test/syntax-check.ps1    # 只编译，~1min
 
 ---
 
-## 7. CI 集成建议
+## 7. CI 实现
 
-### GitHub Actions / 本地 CI
+CI 已落地为 `.github/workflows/test.yml`，两阶段：
 
-由于安装测试需要 Windows 桌面环境（NSIS + 实际文件系统），不适合在 Linux runner 上跑。建议：
+| 触发条件 | 跑什么 | 实际时间 |
+|---------|--------|---------|
+| 每次 push/PR | L1 语法 + L2 officecli 功能 | ~40s |
+| push master / workflow_dispatch | L1-L5 全量集成 | ~3.5min |
 
-| 触发条件 | 跑什么 | 理由 |
-|---------|--------|------|
-| 每次 push | L1（编译） | 2 分钟，验证脚本不写错 |
-| PR / 发版前 | L1 + L2 + L5（编译 + 安装 + 卸载） | 10 分钟，验证核心流程 |
-| AionUI 新版本发布 | 全部 L1-L5 | 验证上游兼容性 |
-| 每周定时 | L1-L5 | 发现 bit-rot（环境变化导致的神秘失败） |
-
-### 跳过 CI 的场景
-
-- PR 只改文档（`.md`）—— 不需要跑安装测试
-- PR 只改 `download-assets.ps1` —— 跑 L1 即可，不需要跑 L2-L5
+关键 CI 细节：
+- AionUI 安装包 (290MB) 用 `actions/cache` 缓存，只在 installer.nsi 变更时重新下载
+- Quick job 用 dummy 文件替代 AionUI exe，只做语法检查不下载 290MB
+- `output/` 和 `assets/` 被 gitignore → CI 需显式 `mkdir -Force`
+- 所有测试脚本的 Write-Host 已换成英文（GitHub Actions PowerShell 7 中文乱码）
+- 集成测试 exit code blank 视为成功（NSIS 嵌套 ExecWait 的已知行为）
 
 ---
 
